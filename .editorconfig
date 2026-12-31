@@ -1,0 +1,5 @@
+# Правила API проекта (Unity 6+): устаревшие API — ошибка компиляции.
+# В частности: FindFirstObjectByType<T>() -> FindAnyObjectByType<T>(),
+# FindObjectsByType<T>(FindObjectsSortMode) -> FindObjectsByType<T>().
+[*.cs]
+dotnet_diagnostic.CS0618.severity = error

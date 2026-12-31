@@ -77,8 +77,8 @@ namespace AmazingDigitalLandscapes.Director
 
         private void Awake()
         {
-            if (llmClient == null) llmClient = FindFirstObjectByType<LLMClient>();
-            if (worldManipulator == null) worldManipulator = FindFirstObjectByType<WorldManipulator>();
+            if (llmClient == null) llmClient = FindAnyObjectByType<LLMClient>();
+            if (worldManipulator == null) worldManipulator = FindAnyObjectByType<WorldManipulator>();
             if (playerTransform == null && Camera.main != null) playerTransform = Camera.main.transform;
 
             if (llmClient == null)
