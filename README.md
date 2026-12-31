@@ -17,19 +17,56 @@
 | `Assets/Scripts/Director/LLMClient.cs` | Асинхронный клиент `chat/completions`, дефолтный system prompt «Кейна», `JsonResponseCleaner` — очистка ответа модели. |
 | `Assets/Scripts/Director/WorldManipulator.cs` | «Руки» режиссёра: спавн примитивов, окружение, гравитация, хаос, очистка арены. |
 | `Assets/Scripts/Director/SimulationDirector.cs` | Главный контроллер: контекст сцены, запрос к LLM, применение ответа, Debug UI на `OnGUI`. |
+| `Assets/Scripts/Director/DirectorBootstrap.cs` | Запуск демо-сцены: добавляет компоненты режиссёра на маркер `Director` при Play (сцена не зависит от GUID скриптов). |
+| `Assets/Scripts/Director/Editor/DirectorSceneBuilder.cs` | Редакторское меню `Tools ▸ Digital Landscapes`: сборка/починка демо-сцены, проверка сцены. |
+| `Assets/Scenes/DirectorDemo.unity` | Готовая демо-сцена: Main Camera, Directional Light, пол, зона спавна, игрок, маркер `Director`. |
 
-Всё лежит в namespace `AmazingDigitalLandscapes.Director`.
+Скрипты лежат в namespace `AmazingDigitalLandscapes.Director`, редакторский сборщик — в `AmazingDigitalLandscapes.Director.Editor` (папка `Editor`, компилируется только в редакторе).
 
-## Быстрый старт (пустая сцена)
+## Быстрый старт
+
+### Вариант А — готовая сцена (ничего собирать не нужно)
+
+1. Откройте сцену `Assets/Scenes/DirectorDemo.unity` (или `Tools ▸ Digital Landscapes ▸ Открыть демо-сцену`).
+2. Убедитесь, что запущен LLM-сервер, и при необходимости поправьте `apiUrl` / `modelName` / `apiKey` в `LLMClient`
+   (см. таблицу ниже). Без сервера тоже можно: кнопка «Случайное событие от режиссера» работает локально.
+3. Нажмите **Play**. Компоненты режиссёра добавятся на объект `Director` автоматически (`DirectorBootstrap`),
+   слева появится окно «AI-РЕЖИССЁР»: введите реплику → **Enter** или «Отправить ИИ».
+
+> Сцена намеренно не ссылается на скрипты по GUID (только встроенные компоненты Unity), поэтому открывается
+> в любом проекте без «Missing Script». В edit-режиме у `Director` пусто — компоненты добавляет бутстрап при Play.
+> Если нужны компоненты, запечённые в сцену в edit-режиме (и материалы активного пайплайна), выполните
+> `Tools ▸ Digital Landscapes ▸ Создать демо-сцену` — сцена пересоздастся с готовыми компонентами.
+
+### Вариант Б — собрать сцену в редакторе
+
+1. `Tools ▸ Digital Landscapes ▸ Создать демо-сцену` — создаётся `Assets/Scenes/DirectorDemo.unity` с запечёнными
+   `LLMClient` / `WorldManipulator` / `SimulationDirector` и корректными материалами твоего рендер-пайплайна.
+2. `Tools ▸ Digital Landscapes ▸ Добавить режиссёра в текущую сцену` — то же для любой открытой сцены
+   (создаст недостающие камеру/свет/пол/`SpawnVolume`/`Player` и свяжет ссылки).
+3. `Tools ▸ Digital Landscapes ▸ Проверить сцену` — подскажет, чего не хватает для запуска.
+4. Настройте модель в `LLMClient` и нажмите **Play**.
+
+### Вариант В — вручную (как раньше)
 
 1. Создайте пустой объект `Director` и повесьте на него **SimulationDirector**, **LLMClient** и **WorldManipulator**
    (можно тремя отдельными объектами — `SimulationDirector` сам найдёт соседей на сцене).
-2. Убедитесь, что на сцене есть **Main Camera** и **Directional Light** (в новой сцене Unity они уже есть).
-   При желании создайте `BoxCollider` (Is Trigger) и перетащите его в поле `spawnVolume` у `WorldManipulator`.
-3. Запустите локальный сервер (например, LM Studio → Local Server, порт 1234, либо `ollama serve`) и в `LLMClient`
+2. Убедитесь, что на сцене есть **Main Camera** и **Directional Light**. При желании создайте `BoxCollider` (Is Trigger)
+   и перетащите его в поле `spawnVolume` у `WorldManipulator`.
+3. Запустите локальный сервер (LM Studio → Local Server, порт 1234, либо `ollama serve`) и в `LLMClient`
    укажите `apiUrl`, `modelName`; для облака — `https://api.openai.com/v1/chat/completions` и свой ключ.
-4. Нажмите Play. Слева появится окно «AI-РЕЖИССЁР»: введите реплику → **Enter** или «Отправить ИИ».
-   Кнопка «Случайное событие от режиссера» работает вообще без сети (локальный генератор).
+4. Нажмите Play и введите реплику в окне «AI-РЕЖИССЁР».
+
+## Что в демо-сцене
+
+| Объект | Компоненты | Роль |
+|---|---|---|
+| `Main Camera` | Camera, AudioListener, тег MainCamera | Камера игрока; её фон перекрашивает `change_environment`. |
+| `Directional Light` | Light (Directional, мягкие тени), `RenderSettings.sun` | Основной свет; цвет/яркость меняет `change_environment`. |
+| `Ground` | Cube 40×1×40 с BoxCollider | Пол: на него падают и «прыгают» объекты. |
+| `SpawnVolume` | BoxCollider (Is Trigger, 12×6×8) в точке (0, 3.5, 9) | Зона спавна для `spawn_primitives`. |
+| `Player` | Capsule + CapsuleCollider + Rigidbody (70 кг), тег Player | Позиция игрока для контекста и `minDistanceFromPlayer`. |
+| `Director` | пустой маркер (в edit-режиме) | На него `DirectorBootstrap` при Play добавляет `LLMClient` + `WorldManipulator` + `SimulationDirector`. |
 
 ## Подключение модели
 
@@ -127,6 +164,8 @@ Debug UI: статус (модель/endpoint/«думает…»), поле р�
 | В окне `[локальный фолбэк]` | LLM недоступен/ответ не распарсился — подробности в логе окна и в консоли Unity. |
 | Примитивы серые/без свечения | Не нашёлся Lit-шейдер (см. «Сборка билда» выше) или `emissionStrength = 0`. |
 | Цвет фона не меняется | У камеры `clearFlags = Skybox`, а skybox без `_SkyTint`: включите `forceSolidColorFallback` или поставьте Skybox/Procedural. |
+| Пол/игрок розовые (magenta) | В URP встроенный `Default-Material` не поддерживается: выполните `Tools ▸ Digital Landscapes ▸ Создать демо-сцену` — примитивы пересоздадутся с материалами активного пайплайна. |
+| У `Director` в инспекторе пусто | Так и задумано для GUID-безопасной сцены: компоненты добавляет `DirectorBootstrap` при Play. Для edit-режима — `Tools ▸ Digital Landscapes ▸ Создать демо-сцену`. |
 
 ## Правила API проекта (Unity 6+)
 
