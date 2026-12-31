@@ -128,6 +128,12 @@ Debug UI: статус (модель/endpoint/«думает…»), поле р�
 | Примитивы серые/без свечения | Не нашёлся Lit-шейдер (см. «Сборка билда» выше) или `emissionStrength = 0`. |
 | Цвет фона не меняется | У камеры `clearFlags = Skybox`, а skybox без `_SkyTint`: включите `forceSolidColorFallback` или поставьте Skybox/Procedural. |
 
+## Правила API проекта (Unity 6+)
+
+- Не использовать `FindFirstObjectByType<T>()` / `FindObjectOfType<T>()` — вместо них `FindAnyObjectByType<T>()`.
+- Не использовать `FindObjectsByType<T>(FindObjectsSortMode)` / `FindObjectsOfType<T>(true)` — вместо них `FindObjectsByType<T>()` без аргументов.
+- Правило закреплено в `.editorconfig` (`CS0618 = error`), чтобы новые скрипты не тянули устаревшие API.
+
 ## Ограничения прототипа
 
 - В `clear_arena` и `chaos_event` учитываются только объекты, созданные `WorldManipulator` (ручные объекты сцены не трогаются).

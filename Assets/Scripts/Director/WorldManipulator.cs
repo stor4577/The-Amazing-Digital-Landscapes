@@ -491,7 +491,7 @@ namespace AmazingDigitalLandscapes.Director
 
             if (directionalLight == null)
             {
-                Light[] lights = FindObjectsByType<Light>(FindObjectsSortMode.None);
+                Light[] lights = FindObjectsByType<Light>();
                 for (int i = 0; i < lights.Length; i++)
                 {
                     if (lights[i].type == LightType.Directional)
@@ -504,7 +504,7 @@ namespace AmazingDigitalLandscapes.Director
             }
 
             if (targetCamera == null) targetCamera = Camera.main;
-            if (targetCamera == null) targetCamera = FindFirstObjectByType<Camera>();
+            if (targetCamera == null) targetCamera = FindAnyObjectByType<Camera>();
             if (playerTransform == null && targetCamera != null) playerTransform = targetCamera.transform;
 
             // Если свет/камера нашлись не сразу (позже Awake), захватываем исходное окружение сейчас.
@@ -551,7 +551,7 @@ namespace AmazingDigitalLandscapes.Director
 
         private void WakeAllBodies()
         {
-            Rigidbody[] bodies = FindObjectsByType<Rigidbody>(FindObjectsSortMode.None);
+            Rigidbody[] bodies = FindObjectsByType<Rigidbody>();
             for (int i = 0; i < bodies.Length; i++)
             {
                 if (bodies[i] != null) bodies[i].WakeUp();
