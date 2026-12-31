@@ -13,11 +13,18 @@ namespace AmazingDigitalLandscapes.Director.Editor
     ///
     /// Скрипт лежит в папке Editor и компилируется только в редакторе Unity.
     /// Все поиски объектов используют актуальные API Unity 6+: FindAnyObjectByType / FindObjectsByType без sortMode.
+    ///
+    /// Материалы: пол Ground получает материал активного пайплайна (URP Lit, запасной — Standard)
+    /// с процедурной шахматной текстурой, запечённой в Assets/Materials. Поэтому в URP ничего
+    /// не остаётся фиолетовым, а арена выглядит «цирковой».
     /// </summary>
     public static class DirectorSceneBuilder
     {
         public const string SceneFolder = "Assets/Scenes";
         public const string ScenePath = SceneFolder + "/DirectorDemo.unity";
+        public const string MaterialFolder = "Assets/Materials";
+        public const string GroundMaterialPath = MaterialFolder + "/Director_Ground_Checker.mat";
+        public const string GroundTexturePath = MaterialFolder + "/Director_Ground_Checker.png";
 
         private const string MenuRoot = "Tools/Digital Landscapes/";
 
@@ -42,9 +49,10 @@ namespace AmazingDigitalLandscapes.Director.Editor
         }
 
         /// <summary>
-        /// Пересоздаёт демо-сцену с нуля: камера, свет, пол, зона спавна, игрок и объект Director
-        /// с запечёнными компонентами LLMClient / WorldManipulator / SimulationDirector.
-        /// Примитивы создаются через GameObject.CreatePrimitive, поэтому материалы соответствуют активному пайплайну.
+        /// Пересоздаёт демо-сцену с нуля: камера (дочерняя камера игрока от первого лица), свет, пол
+        /// с шахматкой, зона спавна, Player с CharacterController + FirstPersonPlayerController и объект
+        /// Director с запечёнными компонентами LLMClient / WorldManipulator / SimulationDirector.
+        /// LLMClient получает дефолты локального Ollama: http://localhost:11434, модель qwen2.5:7b, ключ "ollama".
         /// </summary>
         [MenuItem(MenuRoot + "Создать демо-сцену", false, 1)]
         public static void CreateDemoScene()
@@ -60,10 +68,17 @@ namespace AmazingDigitalLandscapes.Director.Editor
             Camera camera = CreateCamera();
             Light light = CreateDirectionalLight();
 
+            Material groundMaterial = EnsureGroundMaterialAsset();
+
             GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            ground.name = "Ground";
+            ground.name = GroundObjectName;
             ground.transform.position = new Vector3(0f, -0.5f, 0f);
             ground.transform.localScale = new Vector3(40f, 1f, 40f);
+            if (groundMaterial != null)
+            {
+                Renderer groundRenderer = ground.GetComponent<Renderer>();
+                if (groundRenderer != null) groundRenderer.sharedMaterial = groundMaterial;
+            }
 
             GameObject spawnObject = new GameObject(SpawnVolumeObjectName);
             spawnObject.transform.position = new Vector3(0f, 3.5f, 9f);
@@ -71,12 +86,7 @@ namespace AmazingDigitalLandscapes.Director.Editor
             spawnVolume.isTrigger = true;
             spawnVolume.size = new Vector3(12f, 6f, 8f);
 
-            GameObject playerObject = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            playerObject.name = PlayerObjectName;
-            playerObject.tag = "Player";
-            playerObject.transform.position = new Vector3(0f, 1f, -5.5f);
-            Rigidbody playerBody = playerObject.AddComponent<Rigidbody>();
-            playerBody.mass = 70f;
+            GameObject playerObject = CreatePlayer(camera);
 
             GameObject directorObject = new GameObject(DirectorObjectName);
             LLMClient llmClient = directorObject.AddComponent<LLMClient>();
@@ -94,12 +104,14 @@ namespace AmazingDigitalLandscapes.Director.Editor
             Selection.activeGameObject = GameObject.Find(DirectorObjectName);
 
             Debug.Log("[DirectorSceneBuilder] Демо-сцена создана: " + ScenePath + "\n" +
-                      "Play → окно «AI-РЕЖИССЁР». Модель настраивается в инспекторе LLMClient (apiUrl / modelName / apiKey).");
+                      "Play → окно «AI-РЕЖИССЁР». WASD — ходьба, Space — прыжок, Tab — курсор/чат, Enter — отправить реплику. " +
+                      "Модель по умолчанию: Ollama (localhost:11434, qwen2.5:7b).");
         }
 
         /// <summary>
         /// Добавляет (или чинит) режиссёра в текущей открытой сцене: создаёт недостающие
-        /// Main Camera / Directional Light / Ground / SpawnVolume / Player и связывает ссылки.
+        /// Main Camera / Directional Light / Ground / SpawnVolume / Player, настраивает first-person
+        /// управление и шахматный пол, связывает ссылки.
         /// </summary>
         [MenuItem(MenuRoot + "Добавить режиссёра в текущую сцену", false, 2)]
         public static void AddDirectorToCurrentScene()
@@ -128,6 +140,7 @@ namespace AmazingDigitalLandscapes.Director.Editor
                 ground.transform.position = new Vector3(0f, -0.5f, 0f);
                 ground.transform.localScale = new Vector3(40f, 1f, 40f);
             }
+            ApplyGroundMaterial(ground);
 
             GameObject spawnObject = GameObject.Find(SpawnVolumeObjectName);
             if (spawnObject == null)
@@ -146,22 +159,18 @@ namespace AmazingDigitalLandscapes.Director.Editor
             GameObject playerObject = GameObject.Find(PlayerObjectName);
             if (playerObject == null)
             {
-                playerObject = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                playerObject.name = PlayerObjectName;
-                playerObject.tag = "Player";
-                playerObject.transform.position = new Vector3(0f, 1f, -5.5f);
+                playerObject = CreatePlayer(camera);
             }
-            if (playerObject.GetComponent<Rigidbody>() == null)
+            else
             {
-                Rigidbody body = playerObject.AddComponent<Rigidbody>();
-                body.mass = 70f;
+                SetupPlayerRig(playerObject, camera);
             }
 
             GameObject directorObject = GameObject.Find(DirectorObjectName);
             if (directorObject == null) directorObject = new GameObject(DirectorObjectName);
 
             LLMClient llmClient = directorObject.GetComponent<LLMClient>();
-            if (llmClient == null) llmClient = directorObject.AddComponent<LLMClient>();
+            if (llmClient == null) llmClient = directorObject.AddComponent<LLMClient>(); // дефолты = Ollama
 
             WorldManipulator world = directorObject.GetComponent<WorldManipulator>();
             if (world == null) world = directorObject.AddComponent<WorldManipulator>();
@@ -208,7 +217,47 @@ namespace AmazingDigitalLandscapes.Director.Editor
                 }
             }
 
-            if (Camera.main == null) Debug.LogWarning("[DirectorSceneBuilder] На сцене нет камеры с тегом MainCamera.");
+            Camera mainCamera = Camera.main;
+            if (mainCamera == null) Debug.LogWarning("[DirectorSceneBuilder] На сцене нет камеры с тегом MainCamera.");
+
+            GameObject playerObject = GameObject.Find(PlayerObjectName);
+            if (playerObject == null)
+            {
+                Debug.LogWarning("[DirectorSceneBuilder] На сцене нет объекта Player — выполните «Добавить режиссёра в текущую сцену».");
+            }
+            else
+            {
+                if (playerObject.GetComponent<CharacterController>() == null)
+                {
+                    Debug.LogWarning("[DirectorSceneBuilder] У Player нет CharacterController (нужен FirstPersonPlayerController).");
+                }
+                if (playerObject.GetComponent<FirstPersonPlayerController>() == null)
+                {
+                    Debug.LogWarning("[DirectorSceneBuilder] У Player нет FirstPersonPlayerController — не будет управления от первого лица.");
+                }
+                if (playerObject.GetComponent<Rigidbody>() != null)
+                {
+                    Debug.LogWarning("[DirectorSceneBuilder] У Player остался Rigidbody — он конфликтует с CharacterController, удалите его.");
+                }
+                if (mainCamera != null && mainCamera.transform.parent != playerObject.transform)
+                {
+                    Debug.LogWarning("[DirectorSceneBuilder] Main Camera не привязана к Player — выполните «Добавить режиссёра в текущую сцену».");
+                }
+            }
+
+            GameObject groundObject = GameObject.Find(GroundObjectName);
+            if (groundObject != null)
+            {
+                Renderer groundRenderer = groundObject.GetComponent<Renderer>();
+                if (groundRenderer != null && groundRenderer.sharedMaterial != null &&
+                    DirectorMaterials.IsUniversalRenderPipeline &&
+                    DirectorMaterials.IsBuiltInShader(groundRenderer.sharedMaterial.shader))
+                {
+                    Debug.LogWarning("[DirectorSceneBuilder] Материал пола — Built-in шейдер ('" + groundRenderer.sharedMaterial.shader.name +
+                                     "'). В URP он будет фиолетовым: выполните «Добавить режиссёра в текущую сцену».");
+                }
+            }
+
             if (llm != null && string.IsNullOrWhiteSpace(llm.apiUrl)) Debug.LogWarning("[DirectorSceneBuilder] У LLMClient пустой apiUrl.");
 
             Debug.Log("[DirectorSceneBuilder] Проверка сцены завершена: " + SceneManager.GetActiveScene().name);
@@ -239,18 +288,59 @@ namespace AmazingDigitalLandscapes.Director.Editor
         private static Camera CreateCamera()
         {
             var go = new GameObject("Main Camera") { tag = "MainCamera" };
-            go.transform.position = new Vector3(0f, 3.2f, -9f);
-            go.transform.rotation = Quaternion.Euler(8f, 0f, 0f);
+            go.transform.position = new Vector3(0f, 1.6f, -5.5f);
 
             Camera camera = go.AddComponent<Camera>();
             camera.clearFlags = CameraClearFlags.Skybox;
             camera.backgroundColor = new Color(0.19f, 0.30f, 0.48f, 1f);
             camera.fieldOfView = 60f;
-            camera.nearClipPlane = 0.3f;
+            camera.nearClipPlane = 0.05f;
             camera.farClipPlane = 1000f;
 
             go.AddComponent<AudioListener>();
             return camera;
+        }
+
+        /// <summary>
+        /// Создаёт Player: пустой объект с CharacterController + FirstPersonPlayerController,
+        /// а Main Camera делает его дочерней камерой на высоте глаз (~1.6 м).
+        /// </summary>
+        private static GameObject CreatePlayer(Camera camera)
+        {
+            var playerObject = new GameObject(PlayerObjectName) { tag = "Player" };
+            playerObject.transform.position = new Vector3(0f, 0f, -5.5f); // ноги на земле (верх пола y = 0)
+            SetupPlayerRig(playerObject, camera);
+            return playerObject;
+        }
+
+        private static void SetupPlayerRig(GameObject playerObject, Camera camera)
+        {
+            // CharacterController сам является коллайдером; Rigidbody и CapsuleCollider с ним конфликтуют.
+            Rigidbody body = playerObject.GetComponent<Rigidbody>();
+            if (body != null) Object.DestroyImmediate(body);
+
+            CapsuleCollider capsule = playerObject.GetComponent<CapsuleCollider>();
+            if (capsule != null) Object.DestroyImmediate(capsule);
+
+            // Вид от первого лица: тело игрока не рисуем.
+            Renderer bodyRenderer = playerObject.GetComponent<Renderer>();
+            if (bodyRenderer != null) bodyRenderer.enabled = false;
+
+            CharacterController controller = playerObject.GetComponent<CharacterController>();
+            if (controller == null) controller = playerObject.AddComponent<CharacterController>();
+            DirectorBootstrap.ConfigureCharacterController(controller);
+
+            FirstPersonPlayerController fps = playerObject.GetComponent<FirstPersonPlayerController>();
+            if (fps == null) fps = playerObject.AddComponent<FirstPersonPlayerController>();
+            fps.viewCamera = camera;
+            fps.eyeHeight = DirectorBootstrap.EyeHeight;
+
+            if (camera != null)
+            {
+                camera.transform.SetParent(playerObject.transform, false);
+                camera.transform.localPosition = new Vector3(0f, DirectorBootstrap.EyeHeight, 0f);
+                camera.transform.localRotation = Quaternion.identity;
+            }
         }
 
         private static Light CreateDirectionalLight()
@@ -278,6 +368,82 @@ namespace AmazingDigitalLandscapes.Director.Editor
             return null;
         }
 
+        // ---------------------------------------------------------------------
+        //  Материал пола (URP Lit / Standard + шахматная текстура)
+        // ---------------------------------------------------------------------
+
+        /// <summary>Назначает полу материал активного пайплайна с шахматкой.</summary>
+        private static void ApplyGroundMaterial(GameObject ground)
+        {
+            if (ground == null) return;
+            Renderer renderer = ground.GetComponent<Renderer>();
+            if (renderer == null) return;
+
+            Material current = renderer.sharedMaterial;
+            if (current != null && current.name == DirectorMaterials.GroundMaterialName &&
+                current.shader == DirectorMaterials.LitShader)
+            {
+                return; // уже наш материал — не пересоздаём
+            }
+
+            Material material = EnsureGroundMaterialAsset();
+            if (material == null) return;
+            renderer.sharedMaterial = material;
+        }
+
+        /// <summary>
+        /// Создаёт (или обновляет) ассеты: Assets/Materials/Director_Ground_Checker.png (шахматка)
+        /// и Assets/Materials/Director_Ground_Checker.mat (URP Lit, запасной — Standard).
+        /// </summary>
+        private static Material EnsureGroundMaterialAsset()
+        {
+            Shader lit = DirectorMaterials.LitShader;
+            if (lit == null) return null;
+
+            EnsureFolder(MaterialFolder);
+
+            Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(GroundTexturePath);
+            if (texture == null)
+            {
+                Texture2D generated = DirectorMaterials.CreateCheckerTexture();
+                File.WriteAllBytes(GroundTexturePath, generated.EncodeToPNG());
+                Object.DestroyImmediate(generated);
+                AssetDatabase.ImportAsset(GroundTexturePath, ImportAssetOptions.ForceUpdate);
+
+                TextureImporter importer = AssetImporter.GetAtPath(GroundTexturePath) as TextureImporter;
+                if (importer != null)
+                {
+                    importer.wrapMode = TextureWrapMode.Repeat;
+                    importer.filterMode = FilterMode.Bilinear;
+                    importer.anisoLevel = 8;
+                    importer.mipmapEnabled = true;
+                    importer.SaveAndReimport();
+                }
+
+                texture = AssetDatabase.LoadAssetAtPath<Texture2D>(GroundTexturePath);
+            }
+
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(GroundMaterialPath);
+            if (material == null)
+            {
+                material = new Material(lit) { name = DirectorMaterials.GroundMaterialName };
+                AssetDatabase.CreateAsset(material, GroundMaterialPath);
+            }
+            else if (material.shader != lit)
+            {
+                // Проект переключили на другой пайплайн (Built-in ↔ URP) — обновляем шейдер ассета.
+                material.shader = lit;
+            }
+
+            DirectorMaterials.ConfigureCheckerMaterial(material, texture);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        // ---------------------------------------------------------------------
+        //  Служебное
+        // ---------------------------------------------------------------------
+
         private static void EnsureDefaultSkybox()
         {
             if (RenderSettings.skybox != null) return;
@@ -287,10 +453,21 @@ namespace AmazingDigitalLandscapes.Director.Editor
 
         private static void EnsureSceneFolder()
         {
-            if (!AssetDatabase.IsValidFolder(SceneFolder))
-            {
-                AssetDatabase.CreateFolder("Assets", "Scenes");
-            }
+            EnsureFolder(SceneFolder);
+        }
+
+        private static void EnsureFolder(string folder)
+        {
+            if (AssetDatabase.IsValidFolder(folder)) return;
+
+            string normalized = folder.Replace('\\', '/').TrimEnd('/');
+            int slash = normalized.LastIndexOf('/');
+            if (slash <= 0) return;
+
+            string parent = normalized.Substring(0, slash);
+            string leaf = normalized.Substring(slash + 1);
+            EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, leaf);
         }
 
         private static void AddSceneToBuildSettings()

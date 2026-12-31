@@ -110,18 +110,20 @@ namespace AmazingDigitalLandscapes.Director
     [DisallowMultipleComponent]
     public class LLMClient : MonoBehaviour
     {
-        public const string DefaultApiUrl = "http://localhost:1234/v1/chat/completions";
-        public const string DefaultModelName = "local-model";
-        public const string DefaultApiKey = "local";
+        // Значения по умолчанию — локальный Ollama (OpenAI-совместимый эндпоинт на :11434).
+        // Ключ Ollama не проверяет, но поле не должно быть пустым — поэтому "ollama".
+        public const string DefaultApiUrl = "http://localhost:11434/v1/chat/completions";
+        public const string DefaultModelName = "qwen2.5:7b";
+        public const string DefaultApiKey = "ollama";
 
         [Header("Endpoint (OpenAI-compatible)")]
-        [Tooltip("Полный URL chat/completions. Можно указать только базу (http://localhost:1234 или http://localhost:1234/v1) — путь допишется автоматически.")]
+        [Tooltip("Полный URL chat/completions. Можно указать только базу (http://localhost:11434 или http://localhost:11434/v1) — путь допишется автоматически.")]
         public string apiUrl = DefaultApiUrl;
 
-        [Tooltip("API-ключ. Для LM Studio / Ollama подойдёт любой непробельный, например 'local'.")]
+        [Tooltip("API-ключ. Ollama его не проверяет, но поле не должно быть пустым: по умолчанию 'ollama'. Для LM Studio / llama.cpp подойдёт 'local', для облаков — реальный ключ.")]
         public string apiKey = DefaultApiKey;
 
-        [Tooltip("Имя модели, как его отдаёт сервер (GET /v1/models).")]
+        [Tooltip("Имя модели, как её отдаёт локальный сервер (Ollama: 'ollama list' или GET /v1/models). По умолчанию qwen2.5:7b.")]
         public string modelName = DefaultModelName;
 
         [Header("Параметры генерации")]

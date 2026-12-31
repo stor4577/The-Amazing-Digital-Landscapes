@@ -269,38 +269,7 @@ namespace AmazingDigitalLandscapes.Director
         /// <summary>Свежий материал под цвет: URP Lit (_BaseColor), Built-in Standard (_Color) или что найдётся.</summary>
         private Material CreateColorMaterial(Color color)
         {
-            Shader shader = GetLitShader();
-            if (shader == null) return null;
-
-            var material = new Material(shader) { name = "AI_Material" };
-
-            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color); // URP
-            if (material.HasProperty("_Color")) material.SetColor("_Color", color);          // Built-in
-            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.65f);
-            if (material.HasProperty("_Glossiness")) material.SetFloat("_Glossiness", 0.65f);
-
-            if (emissionStrength > 0f && material.HasProperty("_EmissionColor"))
-            {
-                material.EnableKeyword("_EMISSION");
-                material.SetColor("_EmissionColor", color * emissionStrength);
-            }
-
-            return material;
-        }
-
-        private static Shader GetLitShader()
-        {
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit"); // URP
-            if (shader == null) shader = Shader.Find("HDRP/Lit");          // HDRP
-            if (shader == null) shader = Shader.Find("Standard");         // Built-in
-            if (shader == null) shader = Shader.Find("Legacy Shaders/Diffuse");
-            if (shader == null) shader = Shader.Find("Sprites/Default");
-
-            if (shader == null)
-            {
-                Debug.LogError("[WorldManipulator] Не найден ни один Lit-шейдер. Проверьте рендер-пайплайн (Built-in / URP).");
-            }
-            return shader;
+            return DirectorMaterials.CreateColorMaterial(color, emissionStrength);
         }
 
         // ---------------------------------------------------------------------
