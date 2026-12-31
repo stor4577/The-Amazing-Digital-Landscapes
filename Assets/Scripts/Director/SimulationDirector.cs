@@ -65,6 +65,7 @@ namespace AmazingDigitalLandscapes.Director
         private GUIStyle _speechStyle;
         private GUIStyle _logStyle;
         private GUIStyle _inputStyle;
+        private GUIStyle _hintStyle;
         private bool _stylesReady;
 
         public bool IsBusy => _isBusy;
@@ -79,7 +80,13 @@ namespace AmazingDigitalLandscapes.Director
         {
             if (llmClient == null) llmClient = FindAnyObjectByType<LLMClient>();
             if (worldManipulator == null) worldManipulator = FindAnyObjectByType<WorldManipulator>();
-            if (playerTransform == null && Camera.main != null) playerTransform = Camera.main.transform;
+            if (playerTransform == null)
+            {
+                // Предпочитаем объект Player (камера от первого лица — его дочерний объект).
+                GameObject player = GameObject.Find(DirectorBootstrap.PlayerObjectName);
+                if (player != null) playerTransform = player.transform;
+                else if (Camera.main != null) playerTransform = Camera.main.transform;
+            }
 
             if (llmClient == null)
             {
@@ -118,6 +125,11 @@ namespace AmazingDigitalLandscapes.Director
             _lastPlayerLine = line;
             var request = BuildRequest(line);
             AppendLog("Игрок: " + line);
+
+            // Реплика отправлена — возвращаем управление игроку: снимаем фокус с поля ввода
+            // и снова захватываем курсор (FirstPersonPlayerController).
+            GUI.FocusControl(null);
+            FirstPersonPlayerController.LockCursorAndResumeAll();
 
             if (llmClient == null)
             {
@@ -379,6 +391,29 @@ namespace AmazingDigitalLandscapes.Director
             _windowRect.width = Mathf.Max(_windowRect.width, WindowMinWidth);
             _windowRect.height = Mathf.Max(_windowRect.height, WindowMinHeight);
             _windowRect = GUILayout.Window(WindowId, _windowRect, DrawWindow, "AI-РЕЖИССЁР", GUI.skin.window);
+
+            DrawCornerHint();
+        }
+
+        /// <summary>
+        /// Подсказка по управлению в левом нижнем углу. Рисуется обычным GUI.Label/Box —
+        /// не перехватывает ввод и не мешает печатать в поле «Реплика игрока».
+        /// </summary>
+        private void DrawCornerHint()
+        {
+            string hint = FirstPersonPlayerController.HintText;
+            FirstPersonPlayerController fps = FirstPersonPlayerController.Instance;
+            if (fps != null && fps.CursorFree)
+            {
+                hint = "Курсор свободен: печатайте реплику в поле выше  •  [TAB] вернуть управление";
+            }
+
+            GUIContent content = new GUIContent(hint);
+            Vector2 size = _hintStyle.CalcSize(content);
+            var rect = new Rect(16f, Screen.height - size.y - 26f, size.x + 22f, size.y + 10f);
+
+            GUI.Box(rect, GUIContent.none, _hintStyle);
+            GUI.Label(new Rect(rect.x + 11f, rect.y + 5f, rect.width - 22f, rect.height - 10f), hint, _hintStyle);
         }
 
         private void DrawWindow(int windowId)
@@ -526,6 +561,27 @@ namespace AmazingDigitalLandscapes.Director
             {
                 fontSize = 14,
             };
+
+            // Подсказка в углу: полупрозрачная тёмная подложка + светлый текст.
+            var hintBackground = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+            {
+                name = "DirectorHintBackground",
+                hideFlags = HideFlags.HideAndDontSave,
+                filterMode = FilterMode.Point,
+            };
+            hintBackground.SetPixel(0, 0, new Color(0.03f, 0.04f, 0.06f, 0.78f));
+            hintBackground.Apply();
+
+            _hintStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 12,
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = false,
+                richText = false,
+                padding = new RectOffset(11, 11, 5, 5),
+            };
+            _hintStyle.normal.background = hintBackground;
+            _hintStyle.normal.textColor = new Color(0.93f, 0.95f, 1f);
         }
 
         // ---------------------------------------------------------------------
